@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#080b12" />
+  <title>Aethermoor: Chronicles of the Fallen Veil</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="sub-md">
+  <!-- WebGL Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Cinematic Letterbox Bars -->
+  <div id="letterboxTop" class="letterbox top"></div>
+  <div id="letterboxBottom" class="letterbox bottom"></div>
+
+  <!-- Vignette / Low HP / Hit Flash Overlay -->
+  <div id="screenFx" class="screen-fx"></div>
+
+  <!-- Floating Damage / Status Numbers -->
+  <div id="floatingTextLayer" class="floating-layer"></div>
+
+  <!-- Lock-on Reticle Overlay -->
+  <div id="lockReticle" class="lock-reticle hidden">
+    <div class="reticle-ring"></div>
+    <div class="reticle-weak" id="reticleWeak"></div>
+  </div>
+
+  <!-- Bow Crosshair -->
+  <div id="bowCrosshair" class="bow-crosshair hidden">
+    <svg viewBox="0 0 64 64" width="44" height="44">
+      <circle cx="32" cy="32" r="14" fill="none" stroke="rgba(160,235,255,0.85)" stroke-width="1.5" stroke-dasharray="6 4"/>
+      <line x1="32" y1="4" x2="32" y2="18" stroke="#7dd3fc" stroke-width="1.5"/>
+      <line x1="32" y1="46" x2="32" y2="60" stroke="#7dd3fc" stroke-width="1.5"/>
+      <line x1="4" y1="32" x2="18" y2="32" stroke="#7dd3fc" stroke-width="1.5"/>
+      <line x1="46" y1="32" x2="60" y2="32" stroke="#7dd3fc" stroke-width="1.5"/>
+      <circle cx="32" cy="32" r="2.2" fill="#facc15"/>
+    </svg>
+  </div>
+
+  <!-- ==================== TITLE SCREEN ==================== -->
+  <div id="titleScreen" class="overlay-screen active">
+    <div class="title-bg-glow"></div>
+    <div class="title-content">
+      <div class="title-eyebrow" data-i18n="title_eyebrow">CHRONICLES OF THE FALLEN VEIL</div>
+      <h1 class="game-logo">AETHERMOOR</h1>
+      <p class="title-tagline" data-i18n="title_tagline">Tutup lima Segel Kuno. Ungkap pengkhianatan di dalam Ordo Penjaga Tabir.</p>
+
+      <div class="title-config-grid">
+        <div class="config-card">
+          <label data-i18n="lbl_difficulty">Tingkat Kesulitan</label>
+          <select id="titleDifficulty">
+            <option value="story" data-i18n="diff_story">Cerita (Santai)</option>
+            <option value="normal" selected data-i18n="diff_normal">Normal (Seimbang)</option>
+            <option value="hard" data-i18n="diff_hard">Sulit (Taktis)</option>
+            <option value="brutal" data-i18n="diff_brutal">Brutal (Penjaga Sejati)</option>
+          </select>
+        </div>
+        <div class="config-card">
+          <label data-i18n="lbl_quality">Kualitas Shader &amp; PBR</label>
+          <select id="titleQuality">
+            <option value="ultra" selected>Ultra (Bloom + ACES + Volumetric)</option>
+            <option value="high">High (Bloom + Shadows)</option>
+            <option value="medium">Medium (Balanced Mobile)</option>
+            <option value="low">Low (Battery Saver)</option>
+          </select>
+        </div>
+        <div class="config-card">
+          <label data-i18n="lbl_language">Bahasa / Language</label>
+          <select id="titleLang">
+            <option value="id" selected>Bahasa Indonesia</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="title-actions">
+        <button id="btnContinueGame" class="btn-primary hidden" data-i18n="btn_continue">Lanjutkan Petualangan</button>
+        <button id="btnNewGame" class="btn-primary gold" data-i18n="btn_new_game">Mulai Petualangan Baru</button>
+        <button id="btnLoadSlots" class="btn-secondary" data-i18n="btn_save_slots">Slot Simpanan (3 Slot)</button>
+      </div>
+
+      <div class="title-controls-hint">
+        <span data-i18n="hint_controls">Desktop: WASD + Mouse / Klik Kiri (Serang) / Klik Kanan (Tangkis) / Spasi (Hindar) / Q (Busur) | Mobile: Full Touch HUD Otomatis</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== IN-GAME HUD ==================== -->
+  <div id="hudRoot" class="hud-root hidden">
+    <!-- Top Left: Player Vitals & Status -->
+    <div class="hud-top-left">
+      <div class="kael-emblem" id="kaelLevelBadge">LV 1</div>
+      <div class="vitals-stack">
+        <div class="bar-wrap hp">
+          <div class="bar-fill" id="hpBarFill" style="width:100%"></div>
+          <span class="bar-label" id="hpBarText">120 / 120</span>
+        </div>
+        <div class="bar-wrap stamina">
+          <div class="bar-fill" id="staminaBarFill" style="width:100%"></div>
+        </div>
+        <div class="bar-wrap veil">
+          <div class="bar-fill" id="veilBarFill" style="width:100%"></div>
+        </div>
+        <div class="status-pills">
+          <span class="pill flask" id="flaskCountBadge">⚗️ 3</span>
+          <span class="pill seal" id="sealCountBadge">◈ 0/5</span>
+          <span class="pill fps" id="fpsBadge">60 FPS</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Center: Biome / Time / Boss Health Bar -->
+    <div class="hud-top-center">
+      <div class="biome-banner">
+        <span class="biome-name" id="hudBiomeName">Hutan Kabut Elmoor</span>
+        <span class="biome-sep">•</span>
+        <span class="world-time" id="hudTimeWeather">14:00 • Berkabut</span>
+      </div>
+      <div class="compass-bar" id="compassBar">
+        <div class="compass-track" id="compassTrack">N · · NE · · E · · SE · · S · · SW · · W · · NW · ·</div>
+        <div class="compass-marker" id="compassQuestPin" title="Quest">◆</div>
+      </div>
+
+      <!-- Boss Bar -->
+      <div id="bossHud" class="boss-hud hidden">
+        <div class="boss-header">
+          <span id="bossName">SERIGALA BERKULIT BAYANGAN</span>
+          <span id="bossWeaknessTag" class="weak-tag">Lemah: Api / Cahaya Tabir</span>
+        </div>
+        <div class="boss-hp-wrap">
+          <div class="boss-hp-delay" id="bossHpDelay" style="width:100%"></div>
+          <div class="boss-hp-fill" id="bossHpFill" style="width:100%"></div>
+        </div>
+        <div class="boss-poise-wrap">
+          <div class="boss-poise-fill" id="bossPoiseFill" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Right: Minimap & Quick Menu Buttons -->
+    <div class="hud-top-right">
+      <div class="minimap-container">
+        <canvas id="minimapCanvas" width="128" height="128"></canvas>
+        <div class="minimap-ring"></div>
+      </div>
+      <div class="quick-top-btns">
+        <button id="btnHudMenu" class="hud-icon-btn" title="Menu (Tab/Esc)">☰</button>
+        <button id="btnHudMap" class="hud-icon-btn" title="Peta (M)">🗺️</button>
+        <button id="btnHudPhoto" class="hud-icon-btn" title="Mode Foto (P)">📷</button>
+        <button id="btnHudHide" class="hud-icon-btn" title="Sembunyikan HUD (H)">👁️</button>
+        <button id="btnHudTouchToggle" class="hud-icon-btn" title="Toggle Touch HUD">🎮</button>
+      </div>
+    </div>
+
+    <!-- Left Mid: Quest Tracker -->
+    <div class="quest-tracker" id="questTracker">
+      <div class="qt-act" id="qtAct">BABAK I: RETAKAN</div>
+      <div class="qt-title" id="qtTitle">Api di Perbatasan</div>
+      <div class="qt-obj" id="qtObj">• Bicara dengan Tetua Theron di Pos Penjaga</div>
+    </div>
+
+    <!-- Center Bottom: Interact Prompt & Subtitles -->
+    <div id="interactPrompt" class="interact-prompt hidden">
+      <button id="btnInteractPrompt" class="interact-pill">
+        <span class="key-badge" id="interactKey">E</span>
+        <span id="interactLabel">Bicara</span>
+      </button>
+    </div>
+
+    <div id="subtitleBox" class="subtitle-box hidden">
+      <div class="sub-speaker" id="subSpeaker">Kael</div>
+      <div class="sub-text" id="subText">Tabir mulai retak... aku harus segera bergerak.</div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toastStack" class="toast-stack"></div>
+
+    <!-- ==================== MOBILE FULL TOUCH HUD ==================== -->
+    <div id="mobileHud" class="mobile-hud">
+      <!-- Left Floating/Fixed Virtual Analog Stick -->
+      <div id="touchMoveZone" class="touch-move-zone">
+        <div id="joystickBase" class="joystick-base">
+          <div id="joystickThumb" class="joystick-thumb"></div>
+        </div>
+        <div class="joystick-sprint-ring" id="sprintIndicator">SPRINT</div>
+      </div>
+
+      <!-- Camera Touch Look Zone (Right-Center background) -->
+      <div id="touchLookZone" class="touch-look-zone"></div>
+
+      <!-- Left Quick Utilities (Mount, Lock-on, Heal) -->
+      <div class="touch-left-utils">
+        <button class="touch-btn util" data-action="mount" id="tBtnMount" aria-label="Kuda">🐎</button>
+        <button class="touch-btn util" data-action="lock" id="tBtnLock" aria-label="Kunci Target">🎯</button>
+        <button class="touch-btn util heal" data-action="heal" id="tBtnHeal" aria-label="Ramuan">
+          <span>⚗️</span><em id="tFlaskCount">3</em>
+        </button>
+      </div>
+
+      <!-- Right Ergonomic Thumb-Arc Combat & Veil Controls -->
+      <div class="touch-right-cluster">
+        <!-- Veil Skill Arc -->
+        <button class="touch-btn skill s1" data-action="skill1" id="tBtnSkill1">
+          <span class="sk-ico">⚔️</span>
+          <span class="sk-cd" id="tCd1"></span>
+        </button>
+        <button class="touch-btn skill s2" data-action="skill2" id="tBtnSkill2">
+          <span class="sk-ico">🌑</span>
+          <span class="sk-cd" id="tCd2"></span>
+        </button>
+        <button class="touch-btn skill s3" data-action="skill3" id="tBtnSkill3">
+          <span class="sk-ico">✨</span>
+          <span class="sk-cd" id="tCd3"></span>
+        </button>
+
+        <!-- Primary Actions -->
+        <button class="touch-btn primary attack" data-action="attack" id="tBtnAttack">
+          <span>⚔️</span><small data-i18n="act_attack">SERANG</small>
+        </button>
+        <button class="touch-btn secondary heavy" data-action="heavy" id="tBtnHeavy">
+          <span>💥</span><small data-i18n="act_heavy">BERAT</small>
+        </button>
+        <button class="touch-btn secondary parry" data-action="parry" id="tBtnParry">
+          <span>🛡️</span><small data-i18n="act_parry">TANGKIS</small>
+        </button>
+        <button class="touch-btn secondary dodge" data-action="dodge" id="tBtnDodge">
+          <span>💨</span><small data-i18n="act_dodge">HINDAR</small>
+        </button>
+        <button class="touch-btn secondary bow" data-action="bow" id="tBtnBow">
+          <span>🏹</span><small data-i18n="act_bow">BUSUR</small>
+        </button>
+        <button class="touch-btn secondary jump" data-action="jump" id="tBtnJump">
+          <span>⬆️</span><small data-i18n="act_jump">LOMPAT</small>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Restore HUD button when HUD is hidden -->
+  <button id="btnRestoreHud" class="restore-hud-btn hidden">👁️ HUD</button>
+
+  <!-- ==================== PHOTO MODE BAR ==================== -->
+  <div id="photoModeBar" class="photo-mode-bar hidden">
+    <div class="photo-title" data-i18n="photo_title">MODE FOTO SINEMATIK</div>
+    <div class="photo-controls">
+      <label>FOV <input type="range" id="photoFov" min="30" max="85" value="55"></label>
+      <label>Filter
+        <select id="photoFilter">
+          <option value="none">Natural</option>
+          <option value="noir">Dark Fantasy Noir</option>
+          <option value="golden">Golden Hour</option>
+          <option value="veil">Veil Arcane</option>
+        </select>
+      </label>
+      <button id="btnPhotoSnap" class="btn-primary gold">📸 <span data-i18n="photo_snap">Ambil Foto</span></button>
+      <button id="btnPhotoExit" class="btn-secondary">✕ <span data-i18n="close">Tutup</span></button>
+    </div>
+  </div>
+
+  <!-- ==================== DIALOG & MORAL CHOICE ==================== -->
+  <div id="dialogOverlay" class="dialog-overlay hidden">
+    <div class="dialog-card">
+      <div class="dialog-speaker" id="dlgSpeaker">Tetua Theron</div>
+      <div class="dialog-role" id="dlgRole">Penjaga Tabir</div>
+      <p class="dialog-body" id="dlgText">...</p>
+      <div class="dialog-choices" id="dlgChoices"></div>
+    </div>
+  </div>
+
+  <!-- ==================== RUNE PUZZLE MODAL ==================== -->
+  <div id="puzzleModal" class="modal-backdrop hidden">
+    <div class="modal-card puzzle-card">
+      <div class="modal-header">
+        <h2 id="puzzleTitle">Segel Rune Kuno</h2>
+        <button class="close-x" id="btnClosePuzzle">✕</button>
+      </div>
+      <p id="puzzleDesc" class="puzzle-desc">Putar cincin rune agar simbol sejajar dengan aliran cahaya Tabir.</p>
+      <div class="rune-rings" id="runeRingsContainer"></div>
+      <div class="puzzle-actions">
+        <button id="btnPuzzleVerify" class="btn-primary gold">Aktifkan Segel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RPG PAUSE / MENU HUB ==================== -->
+  <div id="rpgMenu" class="modal-backdrop hidden">
+    <div class="rpg-window">
+      <div class="rpg-nav">
+        <div class="rpg-brand">AETHERMOOR</div>
+        <div class="rpg-tabs">
+          <button class="rpg-tab active" data-tab="quests" data-i18n="tab_quests">Quest</button>
+          <button class="rpg-tab" data-tab="skills" data-i18n="tab_skills">Skill</button>
+          <button class="rpg-tab" data-tab="craft" data-i18n="tab_craft">Tempa &amp; Gear</button>
+          <button class="rpg-tab" data-tab="map" data-i18n="tab_map">Peta</button>
+          <button class="rpg-tab" data-tab="bestiary" data-i18n="tab_bestiary">Bestiary</button>
+          <button class="rpg-tab" data-tab="settings" data-i18n="tab_settings">Pengaturan</button>
+        </div>
+        <button class="close-x" id="btnCloseMenu">✕</button>
+      </div>
+
+      <div class="rpg-body">
+        <!-- Quests Tab -->
+        <div class="tab-panel active" id="panel-quests">
+          <div class="two-col">
+            <div class="list-pane" id="questListPane"></div>
+            <div class="detail-pane" id="questDetailPane"></div>
+          </div>
+        </div>
+
+        <!-- Skills Tab -->
+        <div class="tab-panel" id="panel-skills">
+          <div class="skill-top-bar">
+            <span><strong data-i18n="skill_points">Poin Skill Tersedia:</strong> <em id="menuSkillPts">0</em></span>
+            <span id="menuStatsSummary">ATK: 24 • DEF: 12 • VEIL: 18</span>
+          </div>
+          <div class="skill-trees-grid" id="skillTreesGrid"></div>
+        </div>
+
+        <!-- Crafting & Gear Tab -->
+        <div class="tab-panel" id="panel-craft">
+          <div class="two-col">
+            <div class="gear-status-pane" id="gearStatusPane"></div>
+            <div class="craft-list-pane" id="craftListPane"></div>
+          </div>
+        </div>
+
+        <!-- Map & Fast Travel Tab -->
+        <div class="tab-panel" id="panel-map">
+          <div class="map-wrap">
+            <canvas id="worldMapCanvas" width="560" height="420"></canvas>
+            <div class="map-legend" id="mapFastTravelList"></div>
+          </div>
+        </div>
+
+        <!-- Bestiary Tab -->
+        <div class="tab-panel" id="panel-bestiary">
+          <div class="bestiary-grid" id="bestiaryGrid"></div>
+        </div>
+
+        <!-- Settings, Save & Accessibility Tab -->
+        <div class="tab-panel" id="panel-settings">
+          <div class="settings-grid">
+            <div class="set-group">
+              <h3 data-i18n="set_graphics">Grafis &amp; Performa</h3>
+              <label>Kualitas Visual:
+                <select id="setQuality">
+                  <option value="ultra">Ultra (Bloom + ACES + Volumetric)</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+              </label>
+              <label>Tampilkan HUD: <input type="checkbox" id="setShowHud" checked /></label>
+              <label>Touch HUD Selalu Aktif: <input type="checkbox" id="setForceTouch" /></label>
+            </div>
+            <div class="set-group">
+              <h3 data-i18n="set_audio_lang">Audio &amp; Bahasa</h3>
+              <label>Volume Master: <input type="range" id="setVolume" min="0" max="100" value="75" /></label>
+              <label>Bahasa:
+                <select id="setLang">
+                  <option value="id">Bahasa Indonesia</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              <label>Kesulitan:
+                <select id="setDifficulty">
+                  <option value="story">Cerita</option>
+                  <option value="normal">Normal</option>
+                  <option value="hard">Sulit</option>
+                  <option value="brutal">Brutal</option>
+                </select>
+              </label>
+            </div>
+            <div class="set-group">
+              <h3 data-i18n="set_access">Aksesibilitas</h3>
+              <label>Ukuran Subtitle:
+                <select id="setSubSize">
+                  <option value="sub-sm">Kecil</option>
+                  <option value="sub-md" selected>Sedang</option>
+                  <option value="sub-lg">Besar</option>
+                  <option value="sub-xl">Ekstra Besar</option>
+                </select>
+              </label>
+              <label>Mode Buta Warna:
+                <select id="setColorblind">
+                  <option value="none">Normal</option>
+                  <option value="cb-deut">Deuteranopia</option>
+                  <option value="cb-prot">Protanopia</option>
+                  <option value="cb-trit">Tritanopia</option>
+                </select>
+              </label>
+              <label>Bantuan Tangkis/Kunci Target: <input type="checkbox" id="setCombatAssist" /></label>
+            </div>
+            <div class="set-group">
+              <h3 data-i18n="set_saves">Simpan &amp; Muat (3 Slot)</h3>
+              <div id="saveSlotsContainer" class="save-slots-col"></div>
+              <button id="btnReturnTitle" class="btn-secondary" style="margin-top:8px" data-i18n="btn_return_title">Kembali ke Layar Judul</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SAVE SLOTS MODAL (FROM TITLE) ==================== -->
+  <div id="slotsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 data-i18n="btn_save_slots">Slot Simpanan</h2>
+        <button class="close-x" id="btnCloseSlots">✕</button>
+      </div>
+      <div id="titleSlotsList" class="save-slots-col"></div>
+    </div>
+  </div>
+
+  <!-- ==================== ENDING / DEATH SCREEN ==================== -->
+  <div id="endingOverlay" class="overlay-screen hidden">
+    <div class="ending-card">
+      <div class="title-eyebrow" id="endTag">AKHIR CERITA</div>
+      <h1 id="endTitle">TABIR ABADI</h1>
+      <p id="endBody"></p>
+      <div class="ending-stats" id="endStats"></div>
+      <div class="title-actions">
+        <button id="btnEndContinue" class="btn-primary gold">Lanjutkan Eksplorasi Dunia</button>
+        <button id="btnEndTitle" class="btn-secondary">Layar Judul</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (non-module order so file:// and http:// both work cleanly) -->
+  <script src="vendor/three.min.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/textures.js"></script>
+  <script defer src="js/shaders.js"></script>
+  <script defer src="js/world.js"></script>
+  <script defer src="js/entities.js"></script>
+  <script defer src="js/combat.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
